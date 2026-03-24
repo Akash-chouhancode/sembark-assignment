@@ -1,229 +1,183 @@
 import { useEffect, useState } from "react"
 import { Product } from "../types/Product"
-import { getProducts, getCategories, getProductsByCategory } from "../services/api"
-import { Link } from "react-router-dom"
-import ProductSkeleton from "../components/ProductSkeleton"
-const btnStyle: React.CSSProperties = {
-  padding: "8px 14px",
-  borderRadius: "20px",
-  border: "1px solid #ddd",
-  background: "#f9f9f9",
-  cursor: "pointer",
-  fontSize: "13px"
-}
+import {
+  getProducts,
+  getCategories,
+  getProductsByCategory
+} from "../services/api"
+import { Link, useNavigate, useLocation } from "react-router-dom"
+
 function Home() {
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<string[]>([])
-  const [loading, setLoading] = useState<boolean>(true)
-const [search, setSearch] = useState("")
-const [sortOrder, setSortOrder] = useState("")
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([])
+  const [search, setSearch] = useState("")
+  const [sortOrder, setSortOrder] = useState("")
+  const [loading, setLoading] = useState(true)
 
-let filteredProducts = products.filter((p) =>
-  p.title.toLowerCase().includes(search.toLowerCase())
-)
+  const navigate = useNavigate()
+  const location = useLocation()
 
-if (sortOrder === "low") {
-  filteredProducts.sort((a, b) => a.price - b.price)
-} else if (sortOrder === "high") {
-  filteredProducts.sort((a, b) => b.price - a.price)
-}
+  // 🔹 Read URL params on load
   useEffect(() => {
-    const fetchData = async () => {
-      const productsData = await getProducts()
-      const categoriesData = await getCategories()
+    const params = new URLSearchParams(location.search)
 
-      setProducts(productsData)
-      setCategories(categoriesData)
+    const categoryParam = params.get("category")
+    const sortParam = params.get("sort")
+
+    if (categoryParam) {
+      setSelectedCategories(categoryParam.split(","))
+    }
+
+    if (sortParam) {
+      setSortOrder(sortParam)
+    }
+  }, [])
+
+  // 🔹 Fetch categories
+  useEffect(() => {
+    getCategories().then(setCategories)
+  }, [])
+
+  // 🔹 Fetch products based on filters
+  useEffect(() => {
+    const fetchProducts = async () => {
+      setLoading(true)
+
+      if (selectedCategories.length === 0) {
+        const data = await getProducts()
+        setProducts(data)
+      } else {
+        const results = await Promise.all(
+          selectedCategories.map((cat) =>
+            getProductsByCategory(cat)
+          )
+        )
+
+        const merged = results.flat()
+        setProducts(merged)
+      }
+
       setLoading(false)
     }
 
-    fetchData()
-  }, [])
+    fetchProducts()
 
-  const handleCategoryChange = async (category: string) => {
-    setLoading(true)
+    // 🔹 Update URL
+    const params = new URLSearchParams()
 
-    if (category === "all") {
-      const data = await getProducts()
-      setProducts(data)
-    } else {
-      const data = await getProductsByCategory(category)
-      setProducts(data)
+    if (selectedCategories.length > 0) {
+      params.set("category", selectedCategories.join(","))
     }
 
-    setLoading(false)
+    if (sortOrder) {
+      params.set("sort", sortOrder)
+    }
+
+    navigate(`?${params.toString()}`, { replace: true })
+
+  }, [selectedCategories, sortOrder])
+
+  // 🔹 Toggle category
+  const handleCategoryChange = (category: string) => {
+    let updated = [...selectedCategories]
+
+    if (updated.includes(category)) {
+      updated = updated.filter((c) => c !== category)
+    } else {
+      updated.push(category)
+    }
+
+    setSelectedCategories(updated)
   }
 
- if (loading) {
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-        gap: "20px",
-        padding: "20px"
-      }}
-    >
-      {Array.from({ length: 8 }).map((_, i) => (
-        <ProductSkeleton key={i} />
-      ))}
-    </div>
+  // 🔹 Search + Sorting
+  let filteredProducts = products.filter((p) =>
+    p.title.toLowerCase().includes(search.toLowerCase())
   )
-}
+
+  if (sortOrder === "low") {
+    filteredProducts.sort((a, b) => a.price - b.price)
+  } else if (sortOrder === "high") {
+    filteredProducts.sort((a, b) => b.price - a.price)
+  }
+
+  if (loading) return <h2 style={{ padding: "20px" }}>Loading...</h2>
 
   return (
     <div style={{ padding: "20px" }}>
-      <h1
-  style={{
-    fontSize: "28px",
-    fontWeight: "700",
-    marginBottom: "20px"
-  }}
->
-  Explore Products
-</h1>
-<div
-  style={{
-    display: "flex",
-    justifyContent: "space-between",
-    marginBottom: "20px",
-    flexWrap: "wrap",
-    gap: "10px"
-  }}
->
-  {/* Search */}
-  <input
-    type="text"
-    placeholder="Search products..."
-    value={search}
-    onChange={(e) => setSearch(e.target.value)}
-    style={{
-      padding: "10px",
-      width: "250px",
-      borderRadius: "8px",
-      border: "1px solid #ddd"
-    }}
-  />
+      <h1>Explore Products</h1>
 
-  {/* Sorting */}
-  <select
-    value={sortOrder}
-    onChange={(e) => setSortOrder(e.target.value)}
-    style={{
-      padding: "10px",
-      borderRadius: "8px",
-      border: "1px solid #ddd"
-    }}
-  >
-    <option value="">Sort</option>
-    <option value="low">Price: Low → High</option>
-    <option value="high">Price: High → Low</option>
-  </select>
-</div>
+      {/* 🔹 Search + Sort */}
+      <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
+        <input
+          type="text"
+          placeholder="Search..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
 
-      {/* Category Filter */}
-     <div
-  style={{
-    display: "flex",
-    gap: "10px",
-    flexWrap: "wrap",
-    marginBottom: "20px"
-  }}
->
-  <button
-    onClick={() => handleCategoryChange("all")}
-    style={btnStyle}
-  >
-    All
-  </button>
+        <select
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value)}
+        >
+          <option value="">Sort</option>
+          <option value="low">Price: Low → High</option>
+          <option value="high">Price: High → Low</option>
+        </select>
+      </div>
 
-  {categories.map((cat) => (
-    <button
-      key={cat}
-      onClick={() => handleCategoryChange(cat)}
-      style={btnStyle}
-    >
-      {cat}
-    </button>
-  ))}
-</div>
+      {/* 🔹 Category Filters */}
+      <div style={{ marginBottom: "20px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
+        {categories.map((cat) => (
+          <button
+            key={cat}
+            onClick={() => handleCategoryChange(cat)}
+            style={{
+              padding: "8px 12px",
+              borderRadius: "20px",
+              border: "1px solid #ccc",
+              cursor: "pointer",
+              background: selectedCategories.includes(cat) ? "#000" : "#f5f5f5",
+              color: selectedCategories.includes(cat) ? "#fff" : "#000"
+            }}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
 
-
-      {/* Product Grid */}
-    <div
-  style={{
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-    gap: "24px"
-  }}
->
+      {/* 🔹 Products */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+          gap: "20px"
+        }}
+      >
         {filteredProducts.map((product) => (
-         <div
-  key={product.id}
-  style={{
-    background: "#fff",
-    borderRadius: "12px",
-    padding: "16px",
-    boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-    transition: "0.3s",
-    cursor: "pointer"
-  }}
-  onMouseEnter={(e) => {
-    e.currentTarget.style.transform = "translateY(-5px)"
-    e.currentTarget.style.boxShadow = "0 10px 20px rgba(0,0,0,0.15)"
-  }}
-  onMouseLeave={(e) => {
-    e.currentTarget.style.transform = "translateY(0)"
-    e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)"
-  }}
->
-  <img
-    src={product.image}
-    alt={product.title}
-    style={{
-      width: "100%",
-      height: "180px",
-      objectFit: "contain",
-      marginBottom: "10px"
-    }}
-  />
+          <div
+            key={product.id}
+            style={{
+              background: "#fff",
+              padding: "10px",
+              borderRadius: "10px",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.1)"
+            }}
+          >
+            <img
+              src={product.image}
+              alt={product.title}
+              style={{ width: "100%", height: "150px", objectFit: "contain" }}
+            />
 
-  <h4
-    style={{
-      fontSize: "14px",
-      fontWeight: "600",
-      minHeight: "40px"
-    }}
-  >
-    {product.title}
-  </h4>
+            <h4>{product.title}</h4>
+            <p>${product.price}</p>
 
-  <p
-    style={{
-      fontSize: "18px",
-      fontWeight: "bold",
-      color: "#111"
-    }}
-  >
-    ${product.price}
-  </p>
-
-  <Link
-    to={`/product/${product.id}/details`}
-    style={{
-      display: "inline-block",
-      marginTop: "10px",
-      padding: "8px 12px",
-      background: "#000",
-      color: "#fff",
-      textDecoration: "none",
-      borderRadius: "6px",
-      fontSize: "13px"
-    }}
-  >
-    View Details
-  </Link>
-</div>
+            <Link to={`/product/${product.id}/details`}>
+              View Details
+            </Link>
+          </div>
         ))}
       </div>
     </div>
